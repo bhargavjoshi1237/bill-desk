@@ -38,6 +38,7 @@ class PanelPagesTest extends TestCase
             'new customer' => ['/admin/customers/create'],
             'reports' => ['/admin/reports'],
             'outstanding' => ['/admin/outstanding'],
+            'daily balance' => ['/admin/daily-balance'],
         ];
     }
 

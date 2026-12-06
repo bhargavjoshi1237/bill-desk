@@ -84,6 +84,12 @@ class EntryInfolist
                                 TextEntry::make('created_at')
                                     ->label(__('Created at'))
                                     ->dateTime(),
+                                TextEntry::make('swiped_by')
+                                    ->label(__('Swiped by'))
+                                    ->placeholder('—'),
+                                TextEntry::make('paid_by')
+                                    ->label(__('Paid by'))
+                                    ->placeholder('—'),
                                 // Full width so the two-column rows above stay even.
                                 TextEntry::make('reference')
                                     ->label(__('Portal transaction ID'))

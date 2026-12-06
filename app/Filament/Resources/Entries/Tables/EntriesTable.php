@@ -113,6 +113,18 @@ class EntriesTable
                     ->color(fn (Entry $record): string => Money::toPaise($record->net_profit) < 0 ? 'danger' : 'success')
                     ->visible($isAdmin)
                     ->summarize(Sum::make()->money()->label(__('Total'))),
+                TextColumn::make('paid_by')
+                    ->label(__('Paid by'))
+                    ->placeholder('—')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(),
+                TextColumn::make('swiped_by')
+                    ->label(__('Swiped by'))
+                    ->placeholder('—')
+                    ->searchable()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()
@@ -224,6 +236,8 @@ class EntriesTable
             __('Status') => fn (Entry $e) => $e->status,
             __('Paid on') => fn (Entry $e) => $e->paid_at,
             __('Portal transaction ID') => fn (Entry $e) => $e->reference,
+            __('Swiped by') => fn (Entry $e) => $e->swiped_by,
+            __('Paid by') => fn (Entry $e) => $e->paid_by,
             __('Notes') => fn (Entry $e) => $e->notes,
         ];
 

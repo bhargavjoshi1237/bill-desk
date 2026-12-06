@@ -219,6 +219,39 @@ final class ReportService
     }
 
     /**
+     * What each customer owed at the start of a day: entries made before that
+     * day, less payments received before it. Biggest amount first.
+     *
+     * @return Collection<int, array{customer_id: int, name: string, mobile: ?string, entries: int, outstanding: string}>
+     */
+    public function pendingAtStartOf(CarbonImmutable $day): Collection
+    {
+        $date = $day->toDateString();
+
+        return Entry::query()
+            ->whereDate('entry_date', '<', $date)
+            ->select(['id', 'customer_id', 'total_due'])
+            ->withSum(['payments as received_before' => fn (Builder $query) => $query->whereDate('paid_on', '<', $date)], 'amount')
+            ->with('customer:id,name,mobile')
+            ->get()
+            ->map(fn (Entry $entry): array => [
+                'entry' => $entry,
+                'owed' => Money::toPaise($entry->total_due) - Money::toPaise($entry->received_before),
+            ])
+            ->filter(fn (array $row): bool => $row['owed'] > 0)
+            ->groupBy(fn (array $row): int => $row['entry']->customer_id)
+            ->map(fn (Collection $rows, int $customerId): array => [
+                'customer_id' => $customerId,
+                'name' => $rows->first()['entry']->customer?->name ?? '—',
+                'mobile' => $rows->first()['entry']->customer?->mobile,
+                'entries' => $rows->count(),
+                'outstanding' => Money::fromPaise($rows->sum('owed')),
+            ])
+            ->sortByDesc(fn (array $row): int => Money::toPaise($row['outstanding']))
+            ->values();
+    }
+
+    /**
      * Daily points for trend charts.
      *
      * @return array{labels: array<string>, series: array<string, array<float>>}

@@ -114,6 +114,14 @@ class EntryForm
                     ->disabled(fn (Get $get): bool => filled($get('customer_card_id')))
                     ->dehydrated()
                     ->helperText(fn (Get $get): ?string => filled($get('customer_card_id')) ? __('Taken from the selected card.') : null),
+                TextInput::make('swiped_by')
+                    ->label(__('Swiped by'))
+                    ->datalist(fn (): array => Entry::staffNames())
+                    ->maxLength(100),
+                TextInput::make('paid_by')
+                    ->label(__('Paid by'))
+                    ->datalist(fn (): array => Entry::staffNames())
+                    ->maxLength(100),
             ])
             ->columns(2);
     }

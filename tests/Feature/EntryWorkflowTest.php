@@ -60,6 +60,8 @@ class EntryWorkflowTest extends TestCase
                 'entry_date' => '2026-10-25',
                 'bill_amount' => 80000,
                 'portal_id' => $this->mos->id,
+                'swiped_by' => 'DHARM',
+                'paid_by' => 'NILESH',
             ])
             // Picking the customer selects their only card and its bank; picking the portal fills its rate.
             ->assertSchemaStateSet([
@@ -82,6 +84,9 @@ class EntryWorkflowTest extends TestCase
         $this->assertSame('800.00', $entry->net_profit);
         $this->assertSame(EntryStatus::Partial, $entry->status);
         $this->assertSame($this->admin->id, $entry->created_by);
+        $this->assertSame('DHARM', $entry->swiped_by);
+        $this->assertSame('NILESH', $entry->paid_by);
+        $this->assertSame(['DHARM', 'NILESH'], Entry::staffNames());
 
         $payment = $entry->payments()->sole();
         $this->assertSame(PaymentMode::Upi, $payment->mode);

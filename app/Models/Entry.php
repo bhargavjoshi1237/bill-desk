@@ -26,7 +26,7 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable([
     'entry_date', 'customer_id', 'customer_card_id', 'bank_id', 'portal_id',
     'bill_amount', 'portal_charge_percent', 'service_charge_percent',
-    'reference', 'notes', 'created_by',
+    'reference', 'swiped_by', 'paid_by', 'notes', 'created_by',
 ])]
 class Entry extends Model
 {
@@ -94,6 +94,23 @@ class Entry extends Model
             : null;
 
         return $this;
+    }
+
+    /**
+     * Names already used for "swiped by" / "paid by", for form suggestions.
+     *
+     * @return array<string>
+     */
+    public static function staffNames(): array
+    {
+        return static::query()->whereNotNull('swiped_by')->distinct()->pluck('swiped_by')
+            ->merge(static::query()->whereNotNull('paid_by')->distinct()->pluck('paid_by'))
+            ->map(fn (string $name): string => trim($name))
+            ->filter()
+            ->unique(fn (string $name): string => mb_strtoupper($name))
+            ->sort()
+            ->values()
+            ->all();
     }
 
     /**
