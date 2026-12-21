@@ -11,8 +11,8 @@ use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
 /**
- * Yesterday's bills paid, service charge and profit, whatever period the
- * dashboard filter is set to.
+ * Yesterday's bills paid, service charge, portal charge and profit (booked
+ * and collected), whatever period the dashboard filter is set to.
  */
 class YesterdayOverview extends StatsOverviewWidget
 {
@@ -53,10 +53,18 @@ class YesterdayOverview extends StatsOverviewWidget
         ];
 
         if (auth()->user()?->isAdmin()) {
+            $stats[] = Stat::make(__('Portal charge'), Money::format($summary['portal_deduction']))
+                ->description(__('Deducted by the portals'))
+                ->descriptionIcon(Heroicon::OutlinedBuildingLibrary)
+                ->color('warning');
             $stats[] = Stat::make(__('Profit'), Money::format($summary['net_profit']))
                 ->description(__('Service charge − portal deduction'))
                 ->descriptionIcon(Heroicon::OutlinedArrowTrendingUp)
                 ->color(Money::toPaise($summary['net_profit']) < 0 ? 'danger' : 'success');
+            $stats[] = Stat::make(__('Collected profit'), Money::format($summary['collected_profit']))
+                ->description(trans_choice('From :count entry fully paid in this period|From :count entries fully paid in this period', $summary['settled_entries']))
+                ->descriptionIcon(Heroicon::OutlinedCheckBadge)
+                ->color('success');
         }
 
         return $stats;

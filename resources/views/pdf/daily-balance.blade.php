@@ -1,5 +1,5 @@
 @extends('pdf.layout')
-@php use App\Support\Money; @endphp
+@php use App\Enums\DailyBalanceKind; use App\Support\Money; @endphp
 
 @section('title', 'Daily balance')
 @section('subtitle', 'Opening balance on '.$day->format('d-m-Y'))
@@ -8,8 +8,9 @@
     <table class="stats">
         <tr>
             <td><div class="muted">Portal &amp; account balances</div><div class="value">{{ Money::format($balances_total) }}</div><div class="muted">{{ $balances->count() }} lines</div></td>
-            <td><div class="muted">Customer pending</div><div class="value danger">{{ Money::format($pending_total) }}</div><div class="muted">{{ $pending->count() }} customers</div></td>
-            <td><div class="muted">Grand total</div><div class="value">{{ Money::format($grand_total) }}</div><div class="muted">Balances + pending</div></td>
+            <td><div class="muted">Customer advance (jama)</div><div class="value">{{ Money::format($advance_total) }}</div></td>
+            <td><div class="muted">Customer due</div><div class="value danger">{{ Money::format($due_total) }}</div></td>
+            <td><div class="muted">Grand total</div><div class="value">{{ Money::format($grand_total) }}</div><div class="muted">Balances + due &minus; advance</div></td>
         </tr>
     </table>
 
@@ -34,20 +35,22 @@
                 </table>
             </td>
             <td>
-                <h2>Customer pending (start of day)</h2>
+                <h2>Customer advance &amp; due</h2>
                 <table class="grid">
-                    <thead><tr><th>Customer</th><th class="num">Entries</th><th class="num">Outstanding</th></tr></thead>
+                    <thead><tr><th>Customer</th><th>Type</th><th class="num">Amount</th><th>Note</th></tr></thead>
                     <tbody>
-                        @forelse ($pending as $row)
+                        @forelse ($customers as $line)
                             <tr>
-                                <td>{{ $row['name'] }} <span class="muted">{{ $row['mobile'] }}</span></td>
-                                <td class="num">{{ $row['entries'] }}</td>
-                                <td class="num danger">{{ Money::format($row['outstanding']) }}</td>
+                                <td>{{ $line->name }}</td>
+                                <td>{{ $line->kind === DailyBalanceKind::Advance ? 'Advance (jama)' : 'Due' }}</td>
+                                <td class="num {{ $line->kind === DailyBalanceKind::Due ? 'danger' : '' }}">{{ Money::format($line->amount) }}</td>
+                                <td class="muted">{{ $line->note }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="3" class="muted">No customer owed money at the start of this day.</td></tr>
+                            <tr><td colspan="4" class="muted">No customer advance or due for this day.</td></tr>
                         @endforelse
-                        <tr class="total"><td>Total</td><td></td><td class="num">{{ Money::format($pending_total) }}</td></tr>
+                        <tr class="total"><td>Advance</td><td></td><td class="num">{{ Money::format($advance_total) }}</td><td></td></tr>
+                        <tr class="total"><td>Due</td><td></td><td class="num">{{ Money::format($due_total) }}</td><td></td></tr>
                     </tbody>
                 </table>
             </td>

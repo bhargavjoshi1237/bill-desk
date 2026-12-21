@@ -12,8 +12,9 @@ use Filament\Widgets\TableWidget;
 use Illuminate\Support\Collection;
 
 /**
- * Bills paid, service charge and profit for each day of the dashboard
- * period, newest day first, with a totals row.
+ * Bills paid, service charge, portal charge and profit (booked and
+ * collected) for each day of the dashboard period, newest day first, with a
+ * totals row.
  */
 class DayWiseTable extends TableWidget
 {
@@ -43,8 +44,14 @@ class DayWiseTable extends TableWidget
                     ->alignCenter(),
                 $money('bill_amount', __('Bills paid')),
                 $money('service_charge', __('Service charge')),
+                $money('portal_deduction', __('Portal charge'))
+                    ->visible($this->isAdmin()),
                 $money('net_profit', __('Profit'))
                     ->color(fn (array $record): ?string => Money::toPaise($record['net_profit']) < 0 ? 'danger' : 'success')
+                    ->visible($this->isAdmin()),
+                $money('collected_profit', __('Collected profit'))
+                    ->tooltip(__('Profit from entries that became fully paid on this day.'))
+                    ->color('success')
                     ->visible($this->isAdmin()),
             ])
             ->paginated(false)
@@ -57,7 +64,8 @@ class DayWiseTable extends TableWidget
     protected function rows(): Collection
     {
         $rows = app(ReportService::class)->byPeriod($this->dateRange(), 'day')
-            ->filter(fn (array $row): bool => $row['entries'] > 0)
+            // Also days with no entries but money collected, so collected profit adds up.
+            ->reject(fn (array $row): bool => ReportService::isEmptyPeriod($row))
             ->sortKeysDesc()
             ->mapWithKeys(fn (array $row, string $day): array => ["day-{$day}" => [...$row, 'is_total' => false]]);
 
@@ -67,7 +75,7 @@ class DayWiseTable extends TableWidget
 
         $total = ['label' => __('Total'), 'is_total' => true, 'entries' => $rows->sum('entries')];
 
-        foreach (['bill_amount', 'service_charge', 'net_profit'] as $column) {
+        foreach (['bill_amount', 'service_charge', 'portal_deduction', 'net_profit', 'collected_profit'] as $column) {
             $total[$column] = Money::fromPaise($rows->sum(fn (array $row): int => Money::toPaise($row[$column])));
         }
 

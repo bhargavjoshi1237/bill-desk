@@ -2,16 +2,16 @@
 
 namespace App\Exports;
 
+use App\Enums\DailyBalanceKind;
 use App\Models\DailyBalance;
-use App\Reports\ReportService;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
  * Sheets and PDF data for one day's opening balance report: saved portal /
- * account balances, what customers owed at the start of the day, and the
- * grand total of both.
+ * account balances, customer advances and dues typed in by hand, and the
+ * grand total (balances + dues − advances).
  */
 final class DailyBalanceExport
 {
@@ -28,7 +28,8 @@ final class DailyBalanceExport
                 'rows' => [
                     [__('Date'), $day],
                     [__('Portal & account balances'), (float) $data['balances_total']],
-                    [__('Customer pending'), (float) $data['pending_total']],
+                    [__('Customer advance (jama)'), (float) $data['advance_total']],
+                    [__('Customer due'), (float) $data['due_total']],
                     [__('Grand total'), (float) $data['grand_total']],
                 ],
             ],
@@ -36,31 +37,34 @@ final class DailyBalanceExport
                 'headings' => [__('Portal / account'), __('Amount'), __('Note')],
                 'rows' => $data['balances']->map(fn (DailyBalance $line): array => [$line->name, (float) $line->amount, $line->note]),
             ],
-            __('Customer pending') => [
-                'headings' => [__('Customer'), __('Mobile'), __('Open entries'), __('Outstanding')],
-                'rows' => $data['pending']->map(fn (array $row): array => [$row['name'], $row['mobile'], $row['entries'], (float) $row['outstanding']]),
+            __('Customer advance & due') => [
+                'headings' => [__('Customer'), __('Advance / due'), __('Amount'), __('Note')],
+                'rows' => $data['customers']->map(fn (DailyBalance $line): array => [$line->name, $line->kind->getLabel(), (float) $line->amount, $line->note]),
             ],
         ];
     }
 
     /**
-     * @return array{day: CarbonImmutable, balances: Collection<int, DailyBalance>, pending: Collection<int, array<string, mixed>>, balances_total: string, pending_total: string, grand_total: string}
+     * @return array{day: CarbonImmutable, balances: Collection<int, DailyBalance>, customers: Collection<int, DailyBalance>, balances_total: string, advance_total: string, due_total: string, grand_total: string}
      */
     public static function data(CarbonImmutable $day): array
     {
-        $balances = DailyBalance::query()->whereDate('balance_date', $day->toDateString())->orderBy('sort')->orderBy('id')->get();
-        $pending = app(ReportService::class)->pendingAtStartOf($day);
+        $lines = DailyBalance::query()->whereDate('balance_date', $day->toDateString())->orderBy('sort')->orderBy('id')->get();
+        [$balances, $customers] = $lines->partition(fn (DailyBalance $line): bool => $line->kind === DailyBalanceKind::Balance);
 
-        $balancesTotal = Money::fromPaise($balances->sum(fn (DailyBalance $line): int => Money::toPaise($line->amount)));
-        $pendingTotal = Money::fromPaise($pending->sum(fn (array $row): int => Money::toPaise($row['outstanding'])));
+        $sum = fn (Collection $lines): int => $lines->sum(fn (DailyBalance $line): int => Money::toPaise($line->amount));
+        $balancesTotal = $sum($balances);
+        $advanceTotal = $sum($customers->where('kind', DailyBalanceKind::Advance));
+        $dueTotal = $sum($customers->where('kind', DailyBalanceKind::Due));
 
         return [
             'day' => $day,
-            'balances' => $balances,
-            'pending' => $pending,
-            'balances_total' => $balancesTotal,
-            'pending_total' => $pendingTotal,
-            'grand_total' => Money::add($balancesTotal, $pendingTotal),
+            'balances' => $balances->values(),
+            'customers' => $customers->values(),
+            'balances_total' => Money::fromPaise($balancesTotal),
+            'advance_total' => Money::fromPaise($advanceTotal),
+            'due_total' => Money::fromPaise($dueTotal),
+            'grand_total' => Money::fromPaise($balancesTotal + $dueTotal - $advanceTotal),
         ];
     }
 }

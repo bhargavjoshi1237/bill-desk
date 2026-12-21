@@ -4,15 +4,18 @@ namespace App\Filament\Resources\Users;
 
 use App\Enums\NavigationGroup;
 use App\Enums\UserRole;
+use App\Enums\UserSection;
 use App\Filament\Resources\Users\Pages\ManageUsers;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -74,7 +77,17 @@ class UserResource extends Resource
                     ->default(UserRole::Operator)
                     ->required()
                     ->disabled($isSelf)
+                    ->live()
                     ->helperText(__('Operators can add and edit entries, customers and payments, but can’t see profit, delete records or open settings.')),
+                CheckboxList::make('sections')
+                    ->label(__('Operator can also see'))
+                    ->helperText(__('Entries and customers are always available. Admins see everything.'))
+                    ->options(UserSection::class)
+                    ->formatStateUsing(fn (?array $state): array => $state ?? UserSection::defaults())
+                    ->default(UserSection::defaults())
+                    ->visible(fn (Get $get): bool => self::roleValue($get('role')) === UserRole::Operator->value)
+                    ->columns(2)
+                    ->columnSpanFull(),
                 Select::make('locale')
                     ->label(__('Language'))
                     ->options(User::LOCALES)
@@ -86,6 +99,11 @@ class UserResource extends Resource
                     ->disabled($isSelf),
             ])
             ->columns(2);
+    }
+
+    private static function roleValue(mixed $role): ?string
+    {
+        return $role instanceof UserRole ? $role->value : $role;
     }
 
     public static function table(Table $table): Table

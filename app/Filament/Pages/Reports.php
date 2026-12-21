@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\NavigationGroup;
+use App\Enums\UserSection;
 use App\Exports\ReportExport;
 use App\Exports\Spreadsheet;
 use App\Filament\Concerns\HasDateRangeFilters;
@@ -39,6 +40,11 @@ class Reports extends BaseDashboard
     protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Reports;
 
     protected static ?int $navigationSort = 1;
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->canSee(UserSection::Reports) ?? false;
+    }
 
     public static function getNavigationLabel(): string
     {

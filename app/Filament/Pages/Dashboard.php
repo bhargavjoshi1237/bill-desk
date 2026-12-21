@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\UserSection;
 use App\Filament\Concerns\HasDateRangeFilters;
 use App\Filament\Resources\Entries\EntryResource;
 use App\Filament\Widgets\CollectionsTrendChart;
@@ -45,6 +46,10 @@ class Dashboard extends BaseDashboard
 
     public function filtersForm(Schema $schema): Schema
     {
+        if (! $this->showsFigures()) {
+            return $schema->components([]);
+        }
+
         return $schema->components([
             Section::make()
                 ->schema($this->dateRangeFilterComponents())
@@ -55,6 +60,11 @@ class Dashboard extends BaseDashboard
 
     public function getWidgets(): array
     {
+        // Operators an admin hasn't given the dashboard figures to just get the "New entry" button.
+        if (! $this->showsFigures()) {
+            return [];
+        }
+
         return [
             YesterdayOverview::class,
             DayWiseTable::class,
@@ -70,5 +80,10 @@ class Dashboard extends BaseDashboard
     public function getColumns(): int|array
     {
         return ['md' => 2, 'xl' => 6];
+    }
+
+    private function showsFigures(): bool
+    {
+        return auth()->user()?->canSee(UserSection::Dashboard) ?? false;
     }
 }

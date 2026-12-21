@@ -29,7 +29,7 @@ class PeriodStatsOverview extends StatsOverviewWidget
     }
 
     /**
-     * Admins see 7 stats, operators 5; GridColumns spreads them over even rows.
+     * Admins see 8 stats, operators 5; GridColumns spreads them over even rows.
      */
     protected function getColumns(): int
     {
@@ -67,6 +67,10 @@ class PeriodStatsOverview extends StatsOverviewWidget
         ];
 
         if ($this->isAdmin()) {
+            $stats[] = Stat::make(__('Portal charge'), Money::format($summary['portal_deduction']))
+                ->description(__('Deducted by the portals, by entry date'))
+                ->descriptionIcon(Heroicon::OutlinedBuildingLibrary)
+                ->color('warning');
             $stats[] = Stat::make(__('Net profit (booked)'), Money::format($summary['net_profit']))
                 ->description(__('Service charge − portal deduction (:amount), by entry date', ['amount' => Money::format($summary['portal_deduction'])]))
                 ->descriptionIcon(Heroicon::OutlinedArrowTrendingUp)

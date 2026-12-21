@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Actions\CustomerPaymentAction;
 use App\Filament\Actions\CustomerStatementAction;
 use App\Filament\Actions\WhatsAppReminderAction;
 use App\Filament\Resources\Customers\CustomerResource;
@@ -88,6 +89,7 @@ class OutstandingCustomersTable extends TableWidget
                     }),
             ])
             ->recordActions([
+                CustomerPaymentAction::make()->button()->size('sm'),
                 WhatsAppReminderAction::make()->iconButton(),
                 CustomerStatementAction::make()->iconButton(),
                 ViewAction::make()

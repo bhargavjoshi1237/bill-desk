@@ -178,6 +178,7 @@ class AdministrationTest extends TestCase
             ->assertSee('Entries')
             ->assertSee('Customers')
             ->assertSee('Outstanding &amp; dues', false)
+            ->assertDontSee('Date-range report')
             ->assertDontSee('Activity log')
             ->assertDontSee('Wallet top-ups');
     }

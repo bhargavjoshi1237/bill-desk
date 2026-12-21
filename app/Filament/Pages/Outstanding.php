@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\NavigationGroup;
+use App\Enums\UserSection;
 use App\Exports\OutstandingExport;
 use App\Exports\Spreadsheet;
 use App\Filament\Widgets\AgingOverview;
@@ -27,6 +28,11 @@ class Outstanding extends BaseDashboard
     protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Reports;
 
     protected static ?int $navigationSort = 2;
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->canSee(UserSection::Outstanding) ?? false;
+    }
 
     public static function getNavigationLabel(): string
     {

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Customers\Pages;
 
+use App\Filament\Actions\CustomerPaymentAction;
 use App\Filament\Actions\CustomerStatementAction;
 use App\Filament\Actions\WhatsAppReminderAction;
 use App\Filament\Resources\Customers\CustomerResource;
@@ -25,6 +26,7 @@ class ViewCustomer extends ViewRecord
                 ->label(__('New entry'))
                 ->icon(Heroicon::OutlinedPlus)
                 ->url(fn (Customer $record): string => EntryResource::getUrl('create', ['customer' => $record->getKey()])),
+            CustomerPaymentAction::make(),
             WhatsAppReminderAction::make(),
             CustomerStatementAction::make(),
             EditAction::make(),

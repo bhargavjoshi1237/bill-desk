@@ -2,10 +2,11 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\DailyBalanceKind;
 use App\Enums\NavigationGroup;
+use App\Enums\UserSection;
 use App\Exports\DailyBalanceExport;
 use App\Exports\Spreadsheet;
-use App\Filament\Resources\Customers\CustomerResource;
 use App\Models\DailyBalance as DailyBalanceLine;
 use App\Models\Portal;
 use App\Pdf\PdfDocument;
@@ -18,13 +19,13 @@ use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
-use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -32,26 +33,21 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\TextSize;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Concerns\InteractsWithTable;
-use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Table;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
 
 /**
  * Opening balance report for one day, like the "DAILY BALANCE REPORT" sheet:
- * staff type what each portal / account holds at the start of the day, the
- * customer pending list comes from the entries, and both add up to a grand
- * total.
+ * staff type what each portal / account holds at the start of the day, plus
+ * customer advances (money left with us) and dues they track by hand.
+ * Grand total = balances + dues − advances. What customers owe on entries
+ * is on the Outstanding page, not here.
  *
  * @property-read Schema $form
  */
-class DailyBalance extends Page implements HasTable
+class DailyBalance extends Page
 {
-    use InteractsWithTable;
-
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
     protected static string|UnitEnum|null $navigationGroup = NavigationGroup::Reports;
@@ -70,10 +66,10 @@ class DailyBalance extends Page implements HasTable
      */
     public ?string $copiedFrom = null;
 
-    /**
-     * @var array<string, Collection<int, array<string, mixed>>>
-     */
-    private array $pendingByDay = [];
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->canSee(UserSection::DailyBalance) ?? false;
+    }
 
     public static function getNavigationLabel(): string
     {
@@ -106,13 +102,21 @@ class DailyBalance extends Page implements HasTable
             $this->copiedFrom = $previous->format('d-m-Y');
         }
 
+        [$balances, $customers] = $lines->partition(fn (DailyBalanceLine $line): bool => $line->kind === DailyBalanceKind::Balance);
+
         $this->form->fill([
             'date' => $day->toDateString(),
-            'lines' => $lines->map(fn (DailyBalanceLine $line): array => [
+            'lines' => $balances->map(fn (DailyBalanceLine $line): array => [
                 'name' => $line->name,
                 'amount' => (float) $line->amount,
                 'note' => $line->note,
-            ])->all(),
+            ])->values()->all(),
+            'customer_lines' => $customers->map(fn (DailyBalanceLine $line): array => [
+                'name' => $line->name,
+                'kind' => $line->kind->value,
+                'amount' => (float) $line->amount,
+                'note' => $line->note,
+            ])->values()->all(),
         ]);
     }
 
@@ -135,9 +139,15 @@ class DailyBalance extends Page implements HasTable
                             ->state($total('balances'))
                             ->size(TextSize::Large)
                             ->weight(FontWeight::Bold),
-                        TextEntry::make('pending_total')
-                            ->label(__('Customer pending'))
-                            ->state($total('pending'))
+                        TextEntry::make('advance_total')
+                            ->label(__('Customer advance (jama)'))
+                            ->state($total('advance'))
+                            ->size(TextSize::Large)
+                            ->weight(FontWeight::Bold)
+                            ->color('success'),
+                        TextEntry::make('due_total')
+                            ->label(__('Customer due'))
+                            ->state($total('due'))
                             ->size(TextSize::Large)
                             ->weight(FontWeight::Bold)
                             ->color('danger'),
@@ -148,7 +158,7 @@ class DailyBalance extends Page implements HasTable
                             ->weight(FontWeight::Bold)
                             ->color('primary'),
                     ])
-                    ->columns(['default' => 2, 'lg' => 4]),
+                    ->columns(['default' => 2, 'lg' => 5]),
                 Section::make(__('Portal & account balances'))
                     ->icon(Heroicon::OutlinedBuildingLibrary)
                     ->description(fn (): string => $this->copiedFrom
@@ -184,6 +194,51 @@ class DailyBalance extends Page implements HasTable
                             ->addActionLabel(__('Add line'))
                             ->live(),
                     ]),
+                Section::make(__('Customer advance & due'))
+                    ->icon(Heroicon::OutlinedUsers)
+                    ->description(__('Money a customer left with us (advance / jama) or still owes us (due), with their name. Grand total = balances + due − advance.'))
+                    ->schema([
+                        Repeater::make('customer_lines')
+                            ->hiddenLabel()
+                            ->table([
+                                TableColumn::make(__('Customer')),
+                                TableColumn::make(__('Advance / due')),
+                                TableColumn::make(__('Amount')),
+                                TableColumn::make(__('Note')),
+                            ])
+                            ->schema([
+                                TextInput::make('name')
+                                    ->label(__('Customer'))
+                                    ->datalist(fn (): array => $this->customerSuggestions())
+                                    ->required()
+                                    ->maxLength(100),
+                                Select::make('kind')
+                                    ->label(__('Advance / due'))
+                                    ->options([
+                                        DailyBalanceKind::Advance->value => DailyBalanceKind::Advance->getLabel(),
+                                        DailyBalanceKind::Due->value => DailyBalanceKind::Due->getLabel(),
+                                    ])
+                                    ->default(DailyBalanceKind::Advance->value)
+                                    ->selectablePlaceholder(false)
+                                    ->required()
+                                    ->live(),
+                                TextInput::make('amount')
+                                    ->label(__('Amount'))
+                                    ->numeric()
+                                    ->prefix('₹')
+                                    ->minValue(0)
+                                    ->step(0.01)
+                                    ->required()
+                                    ->live(onBlur: true),
+                                TextInput::make('note')
+                                    ->label(__('Note'))
+                                    ->maxLength(255),
+                            ])
+                            ->defaultItems(0)
+                            ->reorderable()
+                            ->addActionLabel(__('Add customer'))
+                            ->live(),
+                    ]),
             ])
             ->statePath('data');
     }
@@ -203,7 +258,6 @@ class DailyBalance extends Page implements HasTable
                                 ->keyBindings(['mod+s']),
                         ]),
                     ]),
-                EmbeddedTable::make(),
             ]);
     }
 
@@ -212,13 +266,19 @@ class DailyBalance extends Page implements HasTable
         $state = $this->form->getState();
         $day = CarbonImmutable::parse($state['date']);
 
-        DB::transaction(function () use ($state, $day): void {
+        $lines = collect(array_values($state['lines'] ?? []))
+            ->map(fn (array $line): array => [...$line, 'kind' => DailyBalanceKind::Balance->value])
+            ->concat(array_values($state['customer_lines'] ?? []))
+            ->values();
+
+        DB::transaction(function () use ($lines, $day): void {
             // One by one so the activity log keeps the old amounts.
             $this->linesOn($day->toDateString())->each->delete();
 
-            foreach (array_values($state['lines'] ?? []) as $sort => $line) {
+            foreach ($lines as $sort => $line) {
                 DailyBalanceLine::query()->create([
                     'balance_date' => $day->toDateString(),
+                    'kind' => $line['kind'],
                     'name' => trim($line['name']),
                     'amount' => $line['amount'],
                     'note' => $line['note'] ?? null,
@@ -233,35 +293,6 @@ class DailyBalance extends Page implements HasTable
             ->success()
             ->title(__('Balances saved for :date', ['date' => $day->format('d-m-Y')]))
             ->send();
-    }
-
-    public function table(Table $table): Table
-    {
-        $bold = fn (array $record): ?FontWeight => $record['is_total'] ? FontWeight::Bold : null;
-
-        return $table
-            ->heading(fn (): string => __('Customer pending at the start of :date', ['date' => $this->day()->format('d-m-Y')]))
-            ->description(__('Entries made before this day, less payments received before it.'))
-            ->records(fn (): Collection => $this->pendingRows())
-            ->columns([
-                TextColumn::make('name')
-                    ->label(__('Customer'))
-                    ->description(fn (array $record): ?string => $record['mobile'])
-                    ->url(fn (array $record): ?string => $record['customer_id'] ? CustomerResource::getUrl('view', ['record' => $record['customer_id']]) : null)
-                    ->weight($bold),
-                TextColumn::make('entries')
-                    ->label(__('Open entries'))
-                    ->alignCenter()
-                    ->weight($bold),
-                TextColumn::make('outstanding')
-                    ->label(__('Outstanding'))
-                    ->money()
-                    ->alignEnd()
-                    ->color('danger')
-                    ->weight($bold),
-            ])
-            ->paginated(false)
-            ->emptyStateHeading(__('No customer owed money at the start of this day'));
     }
 
     protected function getHeaderActions(): array
@@ -299,52 +330,24 @@ class DailyBalance extends Page implements HasTable
     }
 
     /**
-     * @return Collection<int, array<string, mixed>>
-     */
-    private function pending(): Collection
-    {
-        $date = $this->day()->toDateString();
-
-        return $this->pendingByDay[$date] ??= app(ReportService::class)->pendingAtStartOf($this->day());
-    }
-
-    /**
-     * @return Collection<string, array<string, mixed>>
-     */
-    private function pendingRows(): Collection
-    {
-        $rows = $this->pending()->mapWithKeys(fn (array $row): array => ["customer-{$row['customer_id']}" => [...$row, 'is_total' => false]]);
-
-        if ($rows->isEmpty()) {
-            return $rows;
-        }
-
-        return $rows->put('total', [
-            'customer_id' => null,
-            'name' => __('Total'),
-            'mobile' => null,
-            'entries' => $rows->sum('entries'),
-            'outstanding' => $this->totals()['pending'],
-            'is_total' => true,
-        ]);
-    }
-
-    /**
      * Totals from the lines as currently typed (not only as saved).
      *
-     * @return array{balances: string, pending: string, grand: string}
+     * @return array{balances: string, advance: string, due: string, grand: string}
      */
-    private function totals(?Get $get = null): array
+    private function totals(Get $get): array
     {
-        $lines = $get ? ($get('lines') ?? []) : ($this->data['lines'] ?? []);
+        $sum = fn (iterable $lines): int => collect($lines)->sum(fn (array $line): int => Money::toPaise($line['amount'] ?? 0));
+        $customers = collect($get('customer_lines') ?? []);
 
-        $balances = Money::fromPaise(collect($lines)->sum(fn (array $line): int => Money::toPaise($line['amount'] ?? 0)));
-        $pending = Money::fromPaise($this->pending()->sum(fn (array $row): int => Money::toPaise($row['outstanding'])));
+        $balances = $sum($get('lines') ?? []);
+        $advance = $sum($customers->where('kind', DailyBalanceKind::Advance->value));
+        $due = $sum($customers->where('kind', DailyBalanceKind::Due->value));
 
         return [
-            'balances' => $balances,
-            'pending' => $pending,
-            'grand' => Money::add($balances, $pending),
+            'balances' => Money::fromPaise($balances),
+            'advance' => Money::fromPaise($advance),
+            'due' => Money::fromPaise($due),
+            'grand' => Money::fromPaise($balances + $due - $advance),
         ];
     }
 
@@ -354,7 +357,22 @@ class DailyBalance extends Page implements HasTable
     private function nameSuggestions(): array
     {
         return Portal::query()->where('is_active', true)->pluck('name')
-            ->merge(DailyBalanceLine::query()->distinct()->pluck('name'))
+            ->merge(DailyBalanceLine::query()->where('kind', DailyBalanceKind::Balance)->distinct()->pluck('name'))
+            ->unique(fn (string $name): string => mb_strtoupper($name))
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Names typed on earlier days plus customers who owe on entries right now.
+     *
+     * @return array<string>
+     */
+    private function customerSuggestions(): array
+    {
+        return DailyBalanceLine::query()->where('kind', '!=', DailyBalanceKind::Balance)->distinct()->pluck('name')
+            ->merge(app(ReportService::class)->outstandingCustomersQuery()->pluck('name'))
             ->unique(fn (string $name): string => mb_strtoupper($name))
             ->sort()
             ->values()

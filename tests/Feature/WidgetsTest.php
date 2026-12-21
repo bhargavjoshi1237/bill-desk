@@ -11,7 +11,10 @@ use App\Filament\Widgets\PeriodStatsOverview;
 use App\Filament\Widgets\ProfitTrendChart;
 use App\Filament\Widgets\VolumeByDimensionChart;
 use App\Filament\Widgets\YesterdayOverview;
+use App\Models\Customer;
+use App\Models\Payment;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -88,6 +91,29 @@ class WidgetsTest extends TestCase
             ->assertSee('Rahul')
             ->assertSee('Rajesh')
             ->assertDontSee('Amit');
+    }
+
+    public function test_customer_dues_take_a_payment_oldest_entry_first(): void
+    {
+        $this->actingAs(User::where('email', 'operator@example.com')->first());
+
+        // Rahul owes 1,02,500 on the seeded entry; give him a second, newer one for the same.
+        $rahul = Customer::where('name', 'Rahul')->first();
+        $older = $rahul->entries()->first();
+        $newer = $older->replicate();
+        $newer->save();
+
+        $table = Livewire::test(OutstandingCustomersTable::class);
+
+        $table->callAction(TestAction::make('customerPayment')->table($rahul), ['paid_on' => today()->toDateString(), 'amount' => 205000.01, 'mode' => 'cash'])
+            ->assertHasFormErrors(['amount']);
+
+        $table->callAction(TestAction::make('customerPayment')->table($rahul), ['paid_on' => today()->toDateString(), 'amount' => 150000, 'mode' => 'upi'])
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('0.00', $older->refresh()->outstanding);
+        $this->assertSame('55000.00', $newer->refresh()->outstanding);
+        $this->assertSame(['102500.00', '47500.00'], Payment::query()->whereIn('entry_id', [$older->id, $newer->id])->orderBy('id')->pluck('amount')->all());
     }
 
     public function test_yesterday_shows_bills_paid_service_charge_and_profit(): void

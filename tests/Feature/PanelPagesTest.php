@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\Dashboard;
 use App\Models\Customer;
 use App\Models\Entry;
 use App\Models\Payment;
@@ -36,9 +37,20 @@ class PanelPagesTest extends TestCase
             'new payment' => ['/admin/payments/create'],
             'customers' => ['/admin/customers'],
             'new customer' => ['/admin/customers/create'],
-            'reports' => ['/admin/reports'],
             'outstanding' => ['/admin/outstanding'],
-            'daily balance' => ['/admin/daily-balance'],
+        ];
+    }
+
+    /**
+     * Pages an operator only gets once an admin ticks them on the user.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function sectionPages(): array
+    {
+        return [
+            'reports' => ['/admin/reports', 'reports'],
+            'daily balance' => ['/admin/daily-balance', 'daily_balance'],
         ];
     }
 
@@ -74,6 +86,30 @@ class PanelPagesTest extends TestCase
     public function test_operator_cannot_open_admin_pages(string $url): void
     {
         $this->actingAs($this->operator())->get($url)->assertForbidden();
+    }
+
+    #[DataProvider('sectionPages')]
+    public function test_operator_opens_section_pages_only_when_given(string $url, string $section): void
+    {
+        $this->actingAs($this->admin())->get($url)->assertOk();
+
+        $operator = $this->operator();
+        $this->actingAs($operator)->get($url)->assertForbidden();
+
+        $operator->update(['sections' => [$section]]);
+        $this->actingAs($operator->refresh())->get($url)->assertOk();
+    }
+
+    public function test_operator_without_payments_list_still_takes_payments_elsewhere(): void
+    {
+        $operator = $this->operator();
+        $operator->update(['sections' => []]);
+
+        $this->actingAs($operator)->get('/admin/payments')->assertForbidden();
+        $this->actingAs($operator)->get('/admin/outstanding')->assertForbidden();
+        $this->actingAs($operator)->get('/admin')->assertOk();
+        $this->assertSame([], (new Dashboard)->getWidgets());
+        $this->actingAs($operator)->get('/admin/entries')->assertOk();
     }
 
     public function test_record_pages_open(): void

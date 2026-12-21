@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DailyBalanceKind;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,10 +11,10 @@ use Spatie\Activitylog\Support\LogOptions;
 
 /**
  * One line of a day's opening balances: how much sits in a portal or
- * account (e.g. "MOS", "VISHAL YES") at the start of that day. Amounts can
- * be negative.
+ * account (e.g. "MOS", "VISHAL YES") at the start of that day, or a
+ * customer's advance / due typed in by hand. Balance amounts can be negative.
  */
-#[Fillable(['balance_date', 'name', 'amount', 'note', 'sort', 'created_by'])]
+#[Fillable(['balance_date', 'kind', 'name', 'amount', 'note', 'sort', 'created_by'])]
 class DailyBalance extends Model
 {
     use LogsActivity;
@@ -22,6 +23,7 @@ class DailyBalance extends Model
     {
         return [
             'balance_date' => 'date',
+            'kind' => DailyBalanceKind::class,
             'amount' => 'decimal:2',
         ];
     }
