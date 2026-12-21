@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Reports\ReportService;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\RecordActionsPosition;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -95,7 +96,7 @@ class OutstandingCustomersTable extends TableWidget
                 ViewAction::make()
                     ->iconButton()
                     ->url(fn (Customer $record): string => CustomerResource::getUrl('view', ['record' => $record])),
-            ])
+            ], position: RecordActionsPosition::BeforeColumns)
             ->emptyStateHeading(__('No dues'))
             ->emptyStateDescription(__('No customer owes money right now.'))
             ->emptyStateIcon('heroicon-o-check-circle')

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Enums\UserSection;
 use App\Filament\Pages\ManageSettings;
 use App\Filament\Resources\Activities\Pages\ListActivities;
 use App\Filament\Resources\Banks\Pages\ManageBanks;
@@ -85,6 +86,8 @@ class AdministrationTest extends TestCase
 
         $this->assertSame('Renamed', $user->refresh()->name);
         $this->assertSame($hash, $user->password);
+        // Saving an operator whose sections were never picked keeps the default access.
+        $this->assertEqualsCanonicalizing(UserSection::defaults(), $user->sections);
     }
 
     public function test_admin_cannot_delete_themselves(): void

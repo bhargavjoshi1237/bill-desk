@@ -83,7 +83,8 @@ class UserResource extends Resource
                     ->label(__('Operator can also see'))
                     ->helperText(__('Entries and customers are always available. Admins see everything.'))
                     ->options(UserSection::class)
-                    ->formatStateUsing(fn (?array $state): array => $state ?? UserSection::defaults())
+                    // Filament hydrates null as [], so "none picked yet" has to be read from the record.
+                    ->formatStateUsing(fn (?User $record, ?array $state): array => $record && $record->sections === null ? UserSection::defaults() : ($state ?? []))
                     ->default(UserSection::defaults())
                     ->visible(fn (Get $get): bool => self::roleValue($get('role')) === UserRole::Operator->value)
                     ->columns(2)
