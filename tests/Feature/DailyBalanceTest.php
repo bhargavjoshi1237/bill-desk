@@ -58,8 +58,9 @@ class DailyBalanceTest extends TestCase
         Livewire::test(DailyBalance::class)
             ->assertSet('copiedFrom', '26-10-2026')
             ->assertSchemaStateSet(['date' => '2026-10-27'])
-            ->assertSee('7990')
-            ->assertSee('Suresh');
+            ->assertSet('data.lines', fn (array $lines): bool => array_column($lines, 'name') === ['MOS', 'DHARM LEVANA']
+                && array_map(floatval(...), array_column($lines, 'amount')) === [7990.0, -1500.5])
+            ->assertSet('data.customer_lines', fn (array $lines): bool => array_column($lines, 'name') === ['Suresh', 'Ramesh']);
 
         // Grand total = balances + due − advance; what customers owe on entries isn't part of it.
         $data = DailyBalanceExport::data(CarbonImmutable::parse('2026-10-26'));

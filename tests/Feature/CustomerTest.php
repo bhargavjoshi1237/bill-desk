@@ -168,7 +168,7 @@ class CustomerTest extends TestCase
         $url = WhatsApp::reminderUrl($customer);
 
         $this->assertStringStartsWith('https://wa.me/919876500003?text=', $url);
-        $this->assertStringContainsString(rawurlencode('Namaste Rajesh'), $url);
+        $this->assertStringContainsString(rawurlencode('Hello Rajesh'), $url);
         $this->assertStringContainsString(rawurlencode('₹82,000.00'), $url);
 
         Livewire::test(ViewCustomer::class, ['record' => $customer->id])

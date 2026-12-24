@@ -157,7 +157,8 @@ class ReportsTest extends TestCase
         $rajesh = Customer::where('name', 'Rajesh')->first();
         $old = Entry::factory()->create(['customer_id' => $rajesh->id, 'entry_date' => '2026-09-10', 'bill_amount' => 10000]);
         Payment::factory()->create(['entry_id' => $old->id, 'paid_on' => '2026-09-15', 'amount' => 4000]);
-        Payment::factory()->create(['entry_id' => $old->id, 'paid_on' => '2026-10-26', 'amount' => 1000]);
+        $late = Payment::factory()->create(['entry_id' => $old->id, 'paid_on' => '2026-10-26', 'amount' => 1000]);
+        $entry = $rajesh->entries()->whereDate('entry_date', '2026-10-25')->sole();
 
         $statement = (new CustomerStatement($rajesh, DateRange::between('2026-10-01', '2026-10-31')))->build();
 
@@ -166,7 +167,7 @@ class ReportsTest extends TestCase
         $this->assertSame('82000.00', $statement['debits']);
         $this->assertSame('41000.00', $statement['credits']);
         $this->assertSame('47250.00', $statement['closing']);
-        $this->assertSame(['E-00003', 'R-00002', 'R-00004'], $statement['lines']->pluck('number')->all());
+        $this->assertSame([$entry->number(), $entry->payments()->sole()->number(), $late->number()], $statement['lines']->pluck('number')->all());
         $this->assertSame(['88250.00', '48250.00', '47250.00'], $statement['lines']->pluck('balance')->all());
         $this->assertSame('47250.00', $rajesh->totalOutstanding());
     }

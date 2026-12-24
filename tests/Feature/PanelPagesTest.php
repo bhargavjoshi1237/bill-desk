@@ -94,6 +94,8 @@ class PanelPagesTest extends TestCase
     {
         $this->actingAs($this->admin())->get($url)->assertOk();
 
+        // A new session, as the admin's would sign the operator out.
+        $this->flushSession();
         $operator = $this->operator();
         $this->actingAs($operator)->get($url)->assertForbidden();
 

@@ -103,12 +103,12 @@ class WidgetsTest extends TestCase
         $newer = $older->replicate();
         $newer->save();
 
-        $table = Livewire::test(OutstandingCustomersTable::class);
-
-        $table->callAction(TestAction::make('customerPayment')->table($rahul), ['paid_on' => today()->toDateString(), 'amount' => 205000.01, 'mode' => 'cash'])
+        Livewire::test(OutstandingCustomersTable::class)
+            ->callAction(TestAction::make('customerPayment')->table($rahul), ['paid_on' => today()->toDateString(), 'amount' => 205000.01, 'mode' => 'cash'])
             ->assertHasFormErrors(['amount']);
 
-        $table->callAction(TestAction::make('customerPayment')->table($rahul), ['paid_on' => today()->toDateString(), 'amount' => 150000, 'mode' => 'upi'])
+        Livewire::test(OutstandingCustomersTable::class)
+            ->callAction(TestAction::make('customerPayment')->table($rahul), ['paid_on' => today()->toDateString(), 'amount' => 150000, 'mode' => 'upi'])
             ->assertHasNoFormErrors();
 
         $this->assertSame('0.00', $older->refresh()->outstanding);
