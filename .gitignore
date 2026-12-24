@@ -31,3 +31,6 @@ Thumbs.db
 
 # Local copy of the production env (database password). Never commit.
 bill-desk.env
+
+# Downloaded backups hold customer data. Never commit.
+bill-desk-backup-*.zip

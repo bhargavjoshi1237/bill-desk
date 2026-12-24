@@ -66,6 +66,7 @@ class PanelPagesTest extends TestCase
             'users' => ['/admin/users'],
             'settings' => ['/admin/settings'],
             'activity log' => ['/admin/activity-log'],
+            'backup' => ['/admin/backup'],
         ];
     }
 

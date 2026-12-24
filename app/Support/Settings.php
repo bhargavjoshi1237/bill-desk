@@ -57,6 +57,14 @@ final class Settings
             $setting->save();
         }
 
+        self::flush();
+    }
+
+    /**
+     * Read the settings from the database again on the next use.
+     */
+    public static function flush(): void
+    {
         Cache::forget(self::CACHE_KEY);
     }
 

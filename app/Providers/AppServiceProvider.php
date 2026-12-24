@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Backup\BackupReader;
 use App\Policies\ActivityPolicy;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -34,6 +35,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Shared hosts don't always tell PHP the request came over HTTPS.
         URL::forceHttps($this->app->isProduction());
+
+        // Livewire stops every upload at 12 MB, too small for a backup with documents.
+        // Other upload fields set their own, lower limit.
+        config(['livewire.temporary_file_upload.rules' => ['required', 'file', 'max:'.BackupReader::MAX_KILOBYTES]]);
 
         // Indian formats everywhere: 25-10-2026 and ₹1,02,500.00.
         Table::configureUsing(fn (Table $table) => $table

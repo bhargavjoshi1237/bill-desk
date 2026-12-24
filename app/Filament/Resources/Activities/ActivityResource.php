@@ -88,6 +88,8 @@ class ActivityResource extends Resource
             'updated' => __('Updated'),
             'deleted' => __('Deleted'),
             'login' => __('Logged in'),
+            'backup' => __('Backup downloaded'),
+            'restore' => __('Backup restored'),
         ];
     }
 
@@ -96,7 +98,11 @@ class ActivityResource extends Resource
         $type = self::subjectTypes()[$activity->subject_type] ?? class_basename((string) $activity->subject_type);
 
         if (! $activity->subject_id) {
-            return $activity->log_name === 'auth' ? __('Sign-in') : '—';
+            return match ($activity->log_name) {
+                'auth' => __('Sign-in'),
+                'backup' => __('Backup & restore'),
+                default => '—',
+            };
         }
 
         $subject = $activity->subject;
