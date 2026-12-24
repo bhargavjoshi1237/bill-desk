@@ -36,7 +36,7 @@ class ProfitTrendChart extends ChartWidget
 
     public function getDescription(): string
     {
-        return __('Booked on the entry date; collected when the entry is fully paid.');
+        return __('By entry date. Collected counts only fully paid entries.');
     }
 
     protected function getType(): string

@@ -59,7 +59,7 @@ class ReportsTest extends TestCase
         $this->assertSame('400.00', $summary['collected_profit']);     // only Amit is fully paid
     }
 
-    public function test_collected_figures_follow_the_payment_date(): void
+    public function test_collected_money_follows_the_payment_date_and_collected_profit_the_entry_date(): void
     {
         // Rajesh pays the remaining 42,000 a week later.
         $rajesh = Entry::whereHas('customer', fn ($q) => $q->where('name', 'Rajesh'))->first();
@@ -69,13 +69,44 @@ class ReportsTest extends TestCase
         $october = $reports->summary(DateRange::between('2026-10-01', '2026-10-31'));
         $november = $reports->summary(DateRange::between('2026-11-01', '2026-11-30'));
 
-        // Booked profit stays in October; Rajesh's 800 is collected in November.
+        // The 42,000 is November's money, but Rajesh's 800 profit belongs to his October entry.
         $this->assertSame('2200.00', $october['net_profit']);
-        $this->assertSame('400.00', $october['collected_profit']);
+        $this->assertSame('1200.00', $october['collected_profit']);   // Amit 400 + Rajesh 800
+        $this->assertSame(2, $october['settled_entries']);
         $this->assertSame('0.00', $november['net_profit']);
-        $this->assertSame('800.00', $november['collected_profit']);
+        $this->assertSame('0.00', $november['collected_profit']);
+        $this->assertSame(0, $november['settled_entries']);
         $this->assertSame('42000.00', $november['collected_amount']);
         $this->assertSame('2026-11-01', $rajesh->refresh()->paid_at->toDateString());
+    }
+
+    public function test_old_dues_paid_today_do_not_inflate_todays_collected_profit(): void
+    {
+        // The client's 22-12-2026 case: one new entry, paid in full, on a day old dues also came in.
+        $rajesh = Entry::whereHas('customer', fn ($q) => $q->where('name', 'Rajesh'))->first();
+        Payment::factory()->create(['entry_id' => $rajesh->id, 'amount' => 42000, 'paid_on' => '2026-12-22']);
+
+        $new = Entry::factory()->create([
+            'entry_date' => '2026-12-22',
+            'bill_amount' => 50000,
+            'portal_charge_percent' => 1.54,
+            'service_charge_percent' => 2.5,
+        ]);
+        Payment::factory()->create(['entry_id' => $new->id, 'amount' => 51250, 'paid_on' => '2026-12-22']);
+
+        $reports = app(ReportService::class);
+        $range = DateRange::between('2026-12-22', '2026-12-22');
+        $day = $reports->byPeriod($range, 'day')['2026-12-22'];
+        $summary = $reports->summary($range);
+
+        $this->assertSame('480.00', $day['net_profit']);
+        $this->assertSame('480.00', $day['collected_profit']);
+        $this->assertSame('480.00', $summary['collected_profit']);
+        $this->assertSame('93250.00', $summary['collected_amount']);   // 51,250 + the old 42,000
+
+        // Rajesh's 800 shows on the day of his own entry instead.
+        $october = $reports->byPeriod(DateRange::between('2026-10-25', '2026-10-25'), 'day')['2026-10-25'];
+        $this->assertSame('1200.00', $october['collected_profit']);
     }
 
     public function test_period_breakdown_includes_empty_periods(): void

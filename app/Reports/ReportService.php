@@ -2,6 +2,7 @@
 
 namespace App\Reports;
 
+use App\Enums\EntryStatus;
 use App\Models\Bank;
 use App\Models\Customer;
 use App\Models\Entry;
@@ -17,9 +18,10 @@ use Illuminate\Support\Collection;
  * Every figure on the dashboard, report pages and exports comes from here,
  * so they always agree with each other.
  *
- * "Booked" figures follow the entry date (like the original sheet).
- * "Collected" figures follow the money: payments by the date received, and
- * collected profit by the date an entry became fully paid.
+ * Entry figures follow the entry date (like the original sheet). Collected
+ * profit does too: it is the part of the booked profit whose entries are fully
+ * paid by now, so it never exceeds the profit next to it because of old dues.
+ * Only the money collected follows the date the payment came in.
  */
 final class ReportService
 {
@@ -44,7 +46,9 @@ final class ReportService
             ->whereDate('paid_on', '>=', $range->fromDate())
             ->whereDate('paid_on', '<=', $range->untilDate());
 
-        $settled = Entry::query()->betweenDates($range->fromDate(), $range->untilDate(), 'paid_at');
+        $settled = Entry::query()
+            ->betweenDates($range->fromDate(), $range->untilDate())
+            ->where('status', EntryStatus::Paid);
 
         return [
             ...$totals,
@@ -84,6 +88,7 @@ final class ReportService
         $daily = Entry::query()
             ->betweenDates($range->fromDate(), $range->untilDate())
             ->selectRaw('entry_date AS day, '.$this->sumSelects())
+            ->selectRaw('COALESCE(SUM(CASE WHEN status = ? THEN net_profit ELSE 0 END), 0) AS collected_profit', [EntryStatus::Paid->value])
             ->groupBy('entry_date')
             ->toBase()
             ->get();
@@ -92,7 +97,7 @@ final class ReportService
             $key = $this->periodKey(CarbonImmutable::parse($row->day), $grouping);
             $periods[$key]['entries'] += (int) $row->entries;
 
-            foreach (self::ENTRY_SUMS as $column) {
+            foreach ([...self::ENTRY_SUMS, 'collected_profit'] as $column) {
                 $periods[$key][$column] = Money::add($periods[$key][$column], $row->{$column});
             }
         }
@@ -110,18 +115,6 @@ final class ReportService
             $periods[$key]['collected_amount'] = Money::add($periods[$key]['collected_amount'], $row->amount);
         }
 
-        $settlements = Entry::query()
-            ->betweenDates($range->fromDate(), $range->untilDate(), 'paid_at')
-            ->selectRaw('paid_at AS day, SUM(net_profit) AS profit')
-            ->groupBy('paid_at')
-            ->toBase()
-            ->get();
-
-        foreach ($settlements as $row) {
-            $key = $this->periodKey(CarbonImmutable::parse($row->day), $grouping);
-            $periods[$key]['collected_profit'] = Money::add($periods[$key]['collected_profit'], $row->profit);
-        }
-
         return collect($periods);
     }
 
@@ -134,8 +127,7 @@ final class ReportService
     public static function isEmptyPeriod(array $row): bool
     {
         return $row['entries'] === 0
-            && Money::toPaise($row['collected_amount']) === 0
-            && Money::toPaise($row['collected_profit']) === 0;
+            && Money::toPaise($row['collected_amount']) === 0;
     }
 
     /**

@@ -50,7 +50,7 @@ class DayWiseTable extends TableWidget
                     ->color(fn (array $record): ?string => Money::toPaise($record['net_profit']) < 0 ? 'danger' : 'success')
                     ->visible($this->isAdmin()),
                 $money('collected_profit', __('Collected profit'))
-                    ->tooltip(__('Profit from entries that became fully paid on this day.'))
+                    ->tooltip(__('Profit from this day’s entries that are fully paid.'))
                     ->color('success')
                     ->visible($this->isAdmin()),
             ])
@@ -64,8 +64,8 @@ class DayWiseTable extends TableWidget
     protected function rows(): Collection
     {
         $rows = app(ReportService::class)->byPeriod($this->dateRange(), 'day')
-            // Also days with no entries but money collected, so collected profit adds up.
-            ->reject(fn (array $row): bool => ReportService::isEmptyPeriod($row))
+            // Every column here goes by the entry date, so a day without entries is all zeros.
+            ->reject(fn (array $row): bool => $row['entries'] === 0)
             ->sortKeysDesc()
             ->mapWithKeys(fn (array $row, string $day): array => ["day-{$day}" => [...$row, 'is_total' => false]]);
 

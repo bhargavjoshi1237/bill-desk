@@ -77,7 +77,7 @@ class PeriodStatsOverview extends StatsOverviewWidget
                 ->chart($trend['net_profit'])
                 ->color(Money::toPaise($summary['net_profit']) < 0 ? 'danger' : 'success');
             $stats[] = Stat::make(__('Net profit (collected)'), Money::format($summary['collected_profit']))
-                ->description(trans_choice('From :count entry fully paid in this period|From :count entries fully paid in this period', $summary['settled_entries']))
+                ->description(trans_choice('From :count fully paid entry|From :count fully paid entries', $summary['settled_entries']))
                 ->descriptionIcon(Heroicon::OutlinedCheckBadge)
                 ->chart($trend['collected_profit'])
                 ->color('success');

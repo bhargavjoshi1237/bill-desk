@@ -144,4 +144,16 @@ class WidgetsTest extends TestCase
             ->assertSee('₹2,200.00')
             ->assertSee('Total');
     }
+
+    public function test_day_wise_table_leaves_out_days_with_only_old_dues_collected(): void
+    {
+        $this->actingAs(User::where('email', 'admin@example.com')->first());
+
+        $rajesh = Customer::where('name', 'Rajesh')->first()->entries()->first();
+        Payment::factory()->create(['entry_id' => $rajesh->id, 'amount' => 42000, 'paid_on' => '2026-10-28']);
+
+        Livewire::test(DayWiseTable::class, ['pageFilters' => self::FILTERS])
+            ->assertDontSee('28-10-2026')
+            ->assertSee('₹1,200.00');   // collected profit on 25-10: Amit 400 + Rajesh 800
+    }
 }
